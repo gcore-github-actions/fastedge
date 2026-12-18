@@ -128,7 +128,7 @@ jobs:
         run: |
           if [ -f Cargo.toml ]; then
             lang=rust
-            target=$(sed -n 's/^target *= *"\([^"]*\)".*/\1/p' .cargo/config.toml 2>/dev/null | head -1)
+            target=$(sed -n "s/^[[:space:]]*target[[:space:]]*=[[:space:]]*[\"']\([^\"']*\)[\"'].*/\1/p" .cargo/config.toml 2>/dev/null | head -1)
             echo "target=${target:-wasm32-wasip1}" >> "$GITHUB_OUTPUT"
           elif [ -f package.json ]; then
             lang=js
@@ -252,6 +252,10 @@ jobs:
               echo "::notice::$VERSION is already published — not replaced"; exit 0
             fi
             echo "::error::$VERSION has a .wasm but no .sha256 (interrupted upload) — re-run to add it"; exit 1
+          fi
+          # A checksum without its wasm is left over from a failed upload: drop it so the new pair is consistent.
+          if grep -qxF "$NAME.sha256" <<< "$current"; then
+            gh release delete-asset "$VERSION" "$NAME.sha256" --repo "$GITHUB_REPOSITORY" --yes
           fi
           # Lost a race with a parallel run of the same version → fine once both assets are there.
           gh release upload "$VERSION" "$WASM" "$WASM.sha256" --repo "$GITHUB_REPOSITORY" || {
