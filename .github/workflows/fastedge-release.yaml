@@ -105,7 +105,8 @@ jobs:
                 gh release upload "$version" "$dir/$wasm.sha256" --repo "$GITHUB_REPOSITORY"
                 echo "::notice::$version had no $wasm.sha256 — added from the published binary"
               fi
-              sha256=$(gh release download "$version" --repo "$GITHUB_REPOSITORY" --pattern "$wasm.sha256" --output - | cut -d' ' -f1)
+              checksum=$(gh release download "$version" --repo "$GITHUB_REPOSITORY" --pattern "$wasm.sha256" --output -)
+              sha256=${checksum%% *}
               echo "::notice::$version already has its .wasm — nothing to build"; mode=skip
             fi
           fi
