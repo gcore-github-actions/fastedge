@@ -22,6 +22,8 @@ Please see the individual readme's for usage of each action:
 - [Secrets Action](./secrets/SECRETS.md)
 - [Deploy-app Action](./deploy-app/DEPLOY-APP.md)
 - [Deploy-template Action](./deploy-template/DEPLOY-TEMPLATE.md)
+- [Release workflow](./RELEASE.md) (reusable workflow: builds the `.wasm` and
+  attaches it to a GitHub Release for the portal's Deployments tab)
 
 #### For more examples
 
