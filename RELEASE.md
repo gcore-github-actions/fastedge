@@ -35,7 +35,7 @@ jobs:
   fastedge:
     uses: gcore-github-actions/fastedge/.github/workflows/fastedge-release.yaml@v1
     # with:
-    #   build-command: npm run build:wasm
+    #   build-command: npm ci && npm run build:wasm
     #   output: dist/app.wasm
     #   test-command: npm test
     #   run-tests: false
@@ -65,4 +65,6 @@ jobs:
 | Tests  | `fastedge-test/` suite when present                                                                | `test` script when present                               |
 | Output | the one `.wasm` the build produced (`output` input otherwise)                                      | same                                                     |
 
-Inputs: `build-command`, `output`, `test-command`, `run-tests`.
+Inputs: `build-command`, `output`, `test-command`, `run-tests`. `build-command`
+replaces the default install and build, so include the dependency installation
+(for example `npm ci && npm run build:wasm`).

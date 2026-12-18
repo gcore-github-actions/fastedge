@@ -19,8 +19,10 @@ on:
     inputs:
       build-command:
         description:
-          'Build command. Default — Rust: cargo build --release for the target
-          in .cargo/config.toml; JS/TS: the package.json "build" script.'
+          'Build command. It replaces the default install and build, so include
+          dependency installation (for example "npm ci && npm run build:wasm").
+          Default — Rust: cargo build --release for the target in
+          .cargo/config.toml; JS/TS: the package.json "build" script.'
         type: string
         default: ''
       output:
@@ -80,9 +82,22 @@ jobs:
           esac
           # A version's binary is never replaced, and one action can fire two modes
           # ("Create release" with a new tag = release + tag push): skip if done.
-          if [ -n "${version:-}" ] && gh release view "$version" --repo "$GITHUB_REPOSITORY" --json assets \
-               --jq '.assets[].name' 2>/dev/null | grep -q '\.wasm$'; then
-            echo "::notice::$version already has its .wasm — nothing to build"; mode=skip
+          # A .wasm without its .sha256 (an interrupted upload) gets the checksum
+          # from the published binary, never from a rebuild.
+          if [ -n "${version:-}" ]; then
+            assets=$(gh release view "$version" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[].name' 2>/dev/null || true)
+            wasm=$(grep -m1 '\.wasm$' <<< "$assets" || true)
+            if [ -n "$wasm" ]; then
+              if ! grep -qxF "$wasm.sha256" <<< "$assets"; then
+                dir=$(mktemp -d)
+                gh release download "$version" --repo "$GITHUB_REPOSITORY" --pattern "$wasm" --dir "$dir"
+                (cd "$dir" && sha256sum "$wasm" > "$wasm.sha256")
+                gh release upload "$version" "$dir/$wasm.sha256" --repo "$GITHUB_REPOSITORY"
+                echo "::notice::$version had no $wasm.sha256 — added from the published binary"
+              fi
+              echo "::notice::$version already has its .wasm — nothing to build"; mode=skip
+            fi
           fi
           {
             echo "mode=$mode"
@@ -214,16 +229,26 @@ jobs:
           if ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             flags=(--target "$GITHUB_SHA" --title "$VERSION")
             if [ "$MODE" = main ]; then flags+=(--prerelease --notes "Build of main at $GITHUB_SHA"); else flags+=(--generate-notes); fi
-            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+            # A parallel run may have created it first: fine, upload to it.
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
+              || gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
-          existing=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name|select(endswith(".wasm"))]|join(" ")')
-          if [ -n "$existing" ]; then
-            echo "::notice::$VERSION already has $existing — not replaced"; exit 0
+          assets() { gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'; }
+          current=$(assets)
+          if grep -q '\.wasm$' <<< "$current"; then
+            if grep -q '\.wasm\.sha256$' <<< "$current"; then
+              echo "::notice::$VERSION is already published — not replaced"; exit 0
+            fi
+            echo "::error::$VERSION has a .wasm but no .sha256 (interrupted upload) — re-run to add it"; exit 1
           fi
-          # Lost a race with a parallel run of the same version → it published first.
+          # Lost a race with a parallel run of the same version → fine once both assets are there.
           gh release upload "$VERSION" "$WASM" "$WASM.sha256" --repo "$GITHUB_REPOSITORY" || {
-            gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q '\.wasm$' \
-              && echo "::notice::$VERSION was published by a parallel run — not replaced" || exit 1; }
+            current=$(assets)
+            if grep -q '\.wasm$' <<< "$current" && grep -q '\.wasm\.sha256$' <<< "$current"; then
+              echo "::notice::$VERSION was published by a parallel run — not replaced"
+            else
+              exit 1
+            fi; }
 
       - name: Upload preview artifact
         if: steps.mode.outputs.mode == 'preview'
