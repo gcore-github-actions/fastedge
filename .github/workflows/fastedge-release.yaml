@@ -84,9 +84,11 @@ jobs:
                --jq '.assets[].name' 2>/dev/null | grep -q '\.wasm$'; then
             echo "::notice::$version already has its .wasm — nothing to build"; mode=skip
           fi
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          echo "version=${version:-}" >> "$GITHUB_OUTPUT"
-          echo "preview=${preview:-}" >> "$GITHUB_OUTPUT"
+          {
+            echo "mode=$mode"
+            echo "version=${version:-}"
+            echo "preview=${preview:-}"
+          } >> "$GITHUB_OUTPUT"
           echo "Mode: $mode ${version:-$preview}"
 
       - uses: actions/checkout@v4
@@ -174,9 +176,11 @@ jobs:
           name=$(basename "${files[0]}")
           dir="$RUNNER_TEMP/asset" && mkdir -p "$dir" && cp "${files[0]}" "$dir/$name"
           (cd "$dir" && sha256sum "$name" > "$name.sha256")
-          echo "path=$dir/$name" >> "$GITHUB_OUTPUT"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(cut -d' ' -f1 "$dir/$name.sha256")" >> "$GITHUB_OUTPUT"
+          {
+            echo "path=$dir/$name"
+            echo "name=$name"
+            echo "sha256=$(cut -d' ' -f1 "$dir/$name.sha256")"
+          } >> "$GITHUB_OUTPUT"
           echo "Built ${files[0]} ($(du -h "${files[0]}" | cut -f1))"
 
       - name: Test
