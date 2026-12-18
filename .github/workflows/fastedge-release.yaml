@@ -55,9 +55,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # One run per version at a time: the asset check, upload and checksum repair
+    # must not interleave. A release and its tag push share a group (same tag);
+    # a main build or PR preview is its own commit, so it never waits.
+    concurrency:
+      group:
+        fastedge-release-${{ github.event.release.tag_name ||
+        (startsWith(github.ref, 'refs/tags/') && github.ref_name) || github.sha
+        }}
+      cancel-in-progress: false
     outputs:
       version: ${{ steps.mode.outputs.version }}
-      sha256: ${{ steps.wasm.outputs.sha256 }}
+      sha256: ${{ steps.wasm.outputs.sha256 || steps.mode.outputs.sha256 }}
     steps:
       - name: Mode
         id: mode
@@ -96,6 +105,7 @@ jobs:
                 gh release upload "$version" "$dir/$wasm.sha256" --repo "$GITHUB_REPOSITORY"
                 echo "::notice::$version had no $wasm.sha256 — added from the published binary"
               fi
+              sha256=$(gh release download "$version" --repo "$GITHUB_REPOSITORY" --pattern "$wasm.sha256" --output - | cut -d' ' -f1)
               echo "::notice::$version already has its .wasm — nothing to build"; mode=skip
             fi
           fi
@@ -103,6 +113,7 @@ jobs:
             echo "mode=$mode"
             echo "version=${version:-}"
             echo "preview=${preview:-}"
+            echo "sha256=${sha256:-}"
           } >> "$GITHUB_OUTPUT"
           echo "Mode: $mode ${version:-$preview}"
 
@@ -116,7 +127,7 @@ jobs:
         run: |
           if [ -f Cargo.toml ]; then
             lang=rust
-            target=$(sed -n 's/^target *= *"\(.*\)"/\1/p' .cargo/config.toml 2>/dev/null | head -1)
+            target=$(sed -n 's/^target *= *"\([^"]*\)".*/\1/p' .cargo/config.toml 2>/dev/null | head -1)
             echo "target=${target:-wasm32-wasip1}" >> "$GITHUB_OUTPUT"
           elif [ -f package.json ]; then
             lang=js
